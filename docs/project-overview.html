@@ -107,14 +107,12 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:20px}
   <p class="sub">Entry: <code>POST /api/chat</code> or <code>/api/chat/stream</code> (SSE). Answer logic in <code>rag/answer_generator.py</code>.</p>
   <div class="flow o">
     <div class="step"><b>1. Validate</b><span>Question 3–500 chars; get or create conversation; save user message.</span><small>chat_service</small></div>
-    <div class="step"><b>2. Route</b><span>Broad "latest / top / today / news" questions go to browse mode.</span><small>is_browse_question</small></div>
-    <div class="step"><b>3a. Retrieve</b><span>Qdrant similarity search, top 10, score ≥ 0.60, 30-day filter.</span><small>similarity_search_with_relevance_scores</small></div>
-    <div class="step"><b>3b. Browse</b><span>Newest unique articles, optional category/publisher filter (max 6).</span><small>fetch_latest_articles</small></div>
-    <div class="step"><b>4. Rerank</b><span>Cross-encoder keeps the top 3 chunks.</span><small>rerank_documents</small></div>
-    <div class="step"><b>5. Generate</b><span>Gemini answers strictly from context, temperature 0; refusal if no info.</span><small>answer_chain / stream_answer</small></div>
-    <div class="step"><b>6. Persist &amp; return</b><span>Save assistant message with sources; return answer + citations.</span><small>_save_assistant_message</small></div>
+    <div class="step"><b>2. Retrieve</b><span>Qdrant similarity search, top 10, score ≥ 0.60, 30-day filter. Narrowed to a category from feeds.yaml if the question names one, else searches everything.</span><small>_retrieve</small></div>
+    <div class="step"><b>3. Rerank</b><span>Cross-encoder keeps the top 3 chunks.</span><small>rerank_documents</small></div>
+    <div class="step"><b>4. Generate</b><span>Gemini answers strictly from context, temperature 0; refusal if no info.</span><small>answer_chain / stream_answer</small></div>
+    <div class="step"><b>5. Persist &amp; return</b><span>Save assistant message with sources; return answer + citations.</span><small>_save_assistant_message</small></div>
   </div>
-  <p class="sub" style="margin-top:12px">Fallback: if a broad question gets a refusal, it is retried with the latest articles. Token usage is tracked by <code>TokenUsageTracker</code>.</p>
+  <p class="sub" style="margin-top:12px">Every question uses vector search; if a category-filtered search finds nothing it is retried across all categories. Token usage is tracked by <code>TokenUsageTracker</code>.</p>
 </section>
 
 <section id="api">
@@ -166,8 +164,8 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:20px}
     <tr><td><code>ingestion/deduplicator.py</code></td><td>deduplicate_articles, detect_near_duplicates</td></tr>
     <tr><td><code>ingestion/scheduler.py</code></td><td>main, _run_scheduled_ingestion, _run_scheduled_cleanup</td></tr>
     <tr><td><code>ingestion/cleanup_service.py</code></td><td>run_cleanup, print_cleanup_report</td></tr>
-    <tr><td><code>rag/answer_generator.py</code></td><td>generate_answer, stream_answer, rerank_documents, get_reranker, _format_context, _summarize_browse_results, _is_refusal</td></tr>
-    <tr><td><code>rag/browse.py</code></td><td>is_browse_question, fetch_latest_articles</td></tr>
+    <tr><td><code>rag/answer_generator.py</code></td><td>generate_answer, stream_answer, rerank_documents, get_reranker, _format_context, _is_refusal</td></tr>
+    <tr><td><code>rag/categories.py</code></td><td>categories_for_question, category_conditions (categories read from feeds.yaml)</td></tr>
     <tr><td><code>rag/vector_store.py</code></td><td>get_client, get_embedding_model, build_recency_filter, create_vector_store</td></tr>
     <tr><td><code>rag/jina_embeddings.py</code></td><td>JinaEmbeddings (embed_documents, embed_query)</td></tr>
     <tr><td><code>rag/token_usage.py</code></td><td>TokenUsageTracker</td></tr>

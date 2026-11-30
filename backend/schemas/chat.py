@@ -22,12 +22,23 @@ class Source(BaseModel):
     score: float
 
 
+class TokenUsage(BaseModel):
+    """Gemini tokens spent answering one request."""
+
+    llm_calls: int
+    input_tokens: int
+    output_tokens: int
+    thinking_tokens: int
+    total_tokens: int
+
+
 class ChatResponse(BaseModel):
     """Chat response payload."""
 
     conversation_id: UUID
     answer: str
     sources: list[Source]
+    usage: TokenUsage | None = None
 
 
 class StoredMessage(BaseModel):

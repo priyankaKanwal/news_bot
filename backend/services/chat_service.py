@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from backend.db.models import ChatMessage, Conversation
 from backend.schemas.chat import ChatRequest
 from rag.answer_generator import generate_answer, stream_answer
+from rag.token_usage import RequestUsage
 
 logger = logging.getLogger(__name__)
 
@@ -92,18 +93,24 @@ def create_chat_response(request: ChatRequest, db: Session) -> dict:
     conversation = _get_or_create_conversation(request, db)
     _save_user_message(conversation, request.question, db)
 
+    usage = RequestUsage()
     try:
-        answer, results = generate_answer(request.question, top_k=7)
+        answer, results = generate_answer(
+            request.question, top_k=7, usage=usage
+        )
     except Exception as error:
         logger.exception("Chat answer generation failed.")
         raise ChatGenerationError(conversation.id) from error
 
     sources = _sources_from_results(results)
     _save_assistant_message(conversation, answer, sources, db)
+    token_usage = usage.snapshot()
+    logger.info("Chat request token usage: %s", token_usage)
     return {
         "conversation_id": conversation.id,
         "answer": answer,
         "sources": sources,
+        "usage": token_usage,
     }
 
 
@@ -115,15 +122,22 @@ def stream_chat_response(
     _save_user_message(conversation, request.question, db)
 
     def events() -> Iterator[dict]:
+        usage = RequestUsage()
         try:
-            for event in stream_answer(request.question, top_k=7):
+            for event in stream_answer(
+                request.question, top_k=7, usage=usage
+            ):
                 if event["type"] == "done":
                     sources = _sources_from_results(event["results"])
                     event = {
                         "type": "done",
                         "answer": event["answer"],
                         "sources": sources,
+                        "usage": usage.snapshot(),
                     }
+                    logger.info(
+                        "Chat request token usage: %s", event["usage"]
+                    )
                     _save_assistant_message(
                         conversation,
                         event["answer"],
