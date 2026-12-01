@@ -10,8 +10,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 
-from backend.database import Base, SessionLocal, engine
-from backend.models import Article
+from backend.db.models import Article
+from backend.db.postgres import Base, SessionLocal, engine
 from ingestion.cleaner import CleanedArticle, clean_article
 from ingestion.config_loader import FeedConfig, load_feeds
 from ingestion.date_filter import (
@@ -88,7 +88,11 @@ def _known_article_ids(client) -> set[str]:
 
 
 def _known_article_context(client) -> list[dict]:
-    """Load lightweight stored text and publication dates for duplicate checks."""
+    """Load stored chunk vectors and publication dates for duplicate checks.
+
+    Reusing the stored vectors avoids re-embedding every known chunk through
+    the Jina API on each ingestion run.
+    """
     articles = []
     offset = None
 
@@ -98,7 +102,7 @@ def _known_article_context(client) -> list[dict]:
             limit=256,
             offset=offset,
             with_payload=True,
-            with_vectors=False,
+            with_vectors=True,
         )
         for point in points:
             payload = point.payload or {}
@@ -110,6 +114,7 @@ def _known_article_context(client) -> list[dict]:
             articles.append({
                 "title": metadata.get("title", ""),
                 "content": payload.get("page_content", ""),
+                "vector": point.vector,
                 "published_at": datetime.fromtimestamp(
                     float(published_ts),
                     tz=timezone.utc,
@@ -210,7 +215,10 @@ def run_ingestion() -> dict:
             feed_reports.append(stats)
             failed_feeds += stats["error"] is not None
 
-        unique_articles, duplicates_removed = deduplicate_articles(articles)
+        unique_articles, duplicates_removed = deduplicate_articles(
+            articles,
+            known_article_ids=known_ids.copy(),
+        )
         unique_articles, near_duplicates_removed = detect_near_duplicates(
             unique_articles,
             get_embedding_model(),
@@ -218,17 +226,11 @@ def run_ingestion() -> dict:
             known_articles=known_articles,
         )
         duplicates_removed += near_duplicates_removed
-        articles_to_index = [
-            article
-            for article in unique_articles
-            if article["article_id"] not in known_ids
-        ]
-        duplicates_removed += len(unique_articles) - len(articles_to_index)
         articles_saved = _store_articles(unique_articles)
 
         documents = []
         document_ids = []
-        for article in articles_to_index:
+        for article in unique_articles:
             chunks, chunk_ids = build_documents(article)
             documents.extend(chunks)
             document_ids.extend(chunk_ids)
@@ -243,7 +245,7 @@ def run_ingestion() -> dict:
             "expired_articles_deleted": deleted_articles or 0,
             "expired_chunks_deleted": deleted_chunks,
             "articles_saved": articles_saved,
-            "stored_articles": len(articles_to_index),
+            "stored_articles": len(unique_articles),
             "stored_chunks": len(documents),
         }
     finally:
