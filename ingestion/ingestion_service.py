@@ -33,7 +33,7 @@ splitter = RecursiveCharacterTextSplitter(
     add_start_index=True,
 )
 
-
+#This function takes one cleaned article and converts it into LangChain documents.
 def build_documents(
     article: CleanedArticle,
 ) -> tuple[list[Document], list[str]]:
@@ -63,7 +63,7 @@ def build_documents(
 
     return documents, ids
 
-
+#Find already stored articles
 def _known_article_ids(client) -> set[str]:
     """Load stored article IDs so reruns skip already embedded articles."""
     article_ids = set()
@@ -86,7 +86,7 @@ def _known_article_ids(client) -> set[str]:
         if offset is None:
             return article_ids
 
-
+#Retrieve existing vectors
 def _known_article_context(client) -> list[dict]:
     """Load stored chunk vectors and publication dates for duplicate checks.
 
@@ -124,7 +124,7 @@ def _known_article_context(client) -> list[dict]:
         if offset is None:
             return articles
 
-
+#Fetch and process one RSS feed
 def _process_feed(feed: FeedConfig, now: datetime) -> tuple[list[CleanedArticle], dict]:
     """Fetch and validate one feed, keeping its failures in the report."""
     stats = {
@@ -159,7 +159,7 @@ def _process_feed(feed: FeedConfig, now: datetime) -> tuple[list[CleanedArticle]
     stats["kept"] = len(recent_articles)
     return recent_articles, stats
 
-
+#Save articles in PostgreSQL
 def _store_articles(articles: list[CleanedArticle]) -> int:
     """Save articles without failing when a previous run already inserted them."""
     if not articles:
@@ -248,6 +248,7 @@ def run_ingestion() -> dict:
             "stored_articles": len(unique_articles),
             "stored_chunks": len(documents),
         }
+    
     finally:
         client.close()
 

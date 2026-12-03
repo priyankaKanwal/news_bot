@@ -41,7 +41,7 @@ def _get_or_create_conversation(
     db.flush()
     return conversation
 
-
+#saves the user's Question in the database
 def _save_user_message(conversation: Conversation, question: str, db: Session) -> None:
     db.add(
         ChatMessage(
@@ -53,10 +53,10 @@ def _save_user_message(conversation: Conversation, question: str, db: Session) -
     conversation.updated_at = datetime.now(timezone.utc)
     db.commit()
 
-
+#Saves the assistant answer    
 def _save_assistant_message(
     conversation: Conversation,
-    answer: str,
+    answer: str,    
     sources: list[dict],
     db: Session,
 ) -> None:
