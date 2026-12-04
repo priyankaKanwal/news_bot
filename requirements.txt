@@ -33,3 +33,4 @@ beautifulsoup4==4.15.0
 
 # --- Testing ---
 httpx==0.28.1                  # needed by FastAPI's TestClient
+pytest==8.4.2
