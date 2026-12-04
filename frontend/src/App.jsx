@@ -230,9 +230,7 @@ export default function App() {
 
         <button className="m-[14px] flex h-[46px] items-center gap-[10px] rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-3 font-semibold shadow-[0_1px_3px_rgba(28,32,44,0.04)] transition hover:-translate-y-px hover:border-[var(--accent)]" onClick={startNewChat}>
           <Icon name="plus" />
-          <span>New conversation</span>
-          <kbd className="ml-auto rounded-[5px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-[3px] font-sans text-[10px] text-[var(--muted)]">⌘ N</kbd>
-        </button>
+          <span>New conversation</span>        </button>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-[10px] pb-4 pt-1">
           <h2 className="mx-2 mb-2 mt-3 text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--muted)]">Recent</h2>

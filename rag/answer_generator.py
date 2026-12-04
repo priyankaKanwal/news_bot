@@ -1,5 +1,6 @@
 import re
 import sys
+from functools import lru_cache
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
@@ -28,17 +29,20 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(errors="replace")
 
-if not GOOGLE_API_KEY:
-    raise ValueError("GOOGLE_API_KEY is not set. Add it to your .env file.")
+@lru_cache(maxsize=1)
+def get_llm():
+    """Create the Gemini client on first use so the API can start without a key."""
+    if not GOOGLE_API_KEY:
+        raise ValueError("GOOGLE_API_KEY is not set. Add it to your .env file.")
 
-llm = ChatGoogleGenerativeAI(
-    model=LLM_MODEL,
-    google_api_key=GOOGLE_API_KEY,
-    temperature=LLM_TEMPERATURE,
-    timeout=LLM_TIMEOUT,
-    max_retries=2,
-    callbacks=[TOKEN_TRACKER],
-)
+    return ChatGoogleGenerativeAI(
+        model=LLM_MODEL,
+        google_api_key=GOOGLE_API_KEY,
+        temperature=LLM_TEMPERATURE,
+        timeout=LLM_TIMEOUT,
+        max_retries=2,
+        callbacks=[TOKEN_TRACKER],
+    )
 
 
 NOT_ENOUGH_INFO = (
@@ -95,7 +99,10 @@ prompt = ChatPromptTemplate.from_messages([
 ])
 
 
-answer_chain = prompt | llm | StrOutputParser()
+@lru_cache(maxsize=1)
+def get_answer_chain():
+    return prompt | get_llm() | StrOutputParser()
+
 
 _reranker = None
 
@@ -216,17 +223,31 @@ def _source_ids(results):
     }
 
 
+def _label_results(results):
+    """Store each article's [number] label in its chunks' metadata as "ref".
+
+    The label must travel with the result: after uncited results are dropped,
+    list positions no longer match the numbers the answer cites.
+    """
+    source_ids = _source_ids(results)
+
+    for document, _score in results:
+        document.metadata["ref"] = source_ids[_article_key(document)]
+
+    return results
+
+
 def _cited_results(answer, results):
     """Keep only results whose [number] label the answer cites.
 
     Falls back to all results when the answer has no usable citations.
     """
     cited = {int(n) for n in re.findall(r"\[(\d+)\]", answer)}
-    source_ids = _source_ids(results)
+    _label_results(results)
     kept = [
         (document, score)
         for document, score in results
-        if source_ids[_article_key(document)] in cited
+        if document.metadata["ref"] in cited
     ]
 
     return kept or results
@@ -235,16 +256,15 @@ def _cited_results(answer, results):
 def _format_context(results):
     """Format retrieved documents for the LLM."""
     parts = []
-    source_ids = _source_ids(results)
+    _label_results(results)
 
     for document, _score in results:
 
         meta = document.metadata
-        key = _article_key(document)
 
         parts.append(
             f"""
-            Source: [{source_ids[key]}]
+            Source: [{meta["ref"]}]
             Title: {meta.get("title", "Unknown")}
             Publisher: {meta.get("publisher", "Unknown")}
             Published: {meta.get("published_at", "Unknown")}
@@ -356,7 +376,7 @@ def generate_answer(
 
         try:
 
-            answer = answer_chain.invoke({
+            answer = get_answer_chain().invoke({
                 "question": question,
                 "context": context
             }, config=_usage_config(usage))
@@ -408,7 +428,7 @@ def stream_answer(question, top_k=RETRIEVE_TOP_K, vector_store=None, usage=None)
             return
 
         answer_parts = []
-        for token in answer_chain.stream({
+        for token in get_answer_chain().stream({
             "question": question,
             "context": _format_context(results),
         }, config=_usage_config(usage)):

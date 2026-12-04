@@ -15,6 +15,9 @@ class ChatRequest(BaseModel):
 class Source(BaseModel):
     """News source returned with an answer."""
 
+    # The [number] label the answer cites. None for messages saved before
+    # labels were stored; those match citations by list position.
+    ref: int | None = None
     title: str
     publisher: str
     published_at: str | None = None 

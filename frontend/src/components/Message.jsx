@@ -3,12 +3,22 @@ function isSafeUrl(url) {
   return typeof url === 'string' && /^https?:\/\//i.test(url)
 }
 
+// The [n] label a source answers to. Older saved messages have no `ref`,
+// so fall back to list position, which is how they were numbered.
+function sourceRef(source, index) {
+  return source.ref ?? index + 1
+}
+
+function findSource(sources, ref) {
+  return sources?.find((source, index) => sourceRef(source, index) === ref)
+}
+
 function renderAnswer(text, sources) {
   return text.split(/(\[\d+\])/g).map((part, index) => {
     const match = part.match(/^\[(\d+)\]$/)
     if (!match) return part
 
-    const source = sources?.[Number(match[1]) - 1]
+    const source = findSource(sources, Number(match[1]))
     if (!source) return part
 
     const label = source.publisher || source.title || `Source ${match[1]}`
@@ -34,7 +44,7 @@ function renderAnswer(text, sources) {
 export default function Message({ message }) {
   const { role, text, sources, isError } = message
   const isUser = role === 'user'
-  const hasCitations = sources?.some((_, index) => text.includes(`[${index + 1}]`))
+  const hasCitations = sources?.some((source, index) => text.includes(`[${sourceRef(source, index)}]`))
 
   return (
     <div className={`flex items-start gap-3 ${isUser ? 'justify-end' : ''}`}>
